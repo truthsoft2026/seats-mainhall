@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>會堂排椅子</title>
+<meta name="claude:search" content="會堂座位預排工具：在五樓會堂平面圖上，依總張數、分區數、走道寬、排距、距舞台距離自動排出弧形座位，並檢查排不排得下。可拖拉走道和高台調整，右側列出每區每排張數。類似活動場地座位規劃、seating chart planner。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mute:light-dark(#5d636c,#9aa2ad);--line:light-dark(#d9dce1,#2c3138);--wall:light-dark(#16181c,#dfe3e8);--chair:#d8262b;--chairb:light-dark(#8e1216,#ff8a8d);--stage:light-dark(#efe7dc,#2a2620);--stageink:light-dark(#7a6146,#c9ad8a);--obs:light-dark(#3a3f47,#7d8590);--door:light-dark(#2f7bd6,#6aa8f0);--ok:light-dark(#0f7a3d,#4fd08a);--field:light-dark(#f3f4f6,#20242a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:16px max(2vw,16px) 10px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(26px,3.4vw,38px);line-height:1.05;margin:0;font-weight:900}
+header p{margin:0;color:var(--mute);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:calc(100% - 70px)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stagewrap{position:relative;padding:12px max(1.5vw,12px);border-right:1px solid var(--line)}
+@media(min-width:901px){#stagewrap{position:sticky;top:0;align-self:start;height:100vh}}
+svg#plan{display:block;width:100%;height:auto;max-height:calc(100vh - 110px);touch-action:none;user-select:none}
+#status{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:0 0 6px}
+#big{font-size:clamp(26px,3vw,36px);font-weight:900;line-height:1.1}
+#big.bad{color:var(--chair)}#big.good{color:var(--ok)}
+#sub{color:var(--mute);font-size:14px}
+aside{padding:14px 16px 28px;display:flex;flex-direction:column;gap:18px}
+h2{font-size:17px;margin:0 0 8px;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+label.wide{grid-column:1/-1}
+input[type=number],select{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--door);outline-offset:2px}
+.check{flex-direction:row;align-items:center;gap:8px;font-size:15px;color:var(--ink);min-height:44px}
+.check input{width:20px;height:20px;accent-color:var(--chair)}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--mute);font-size:13px}
+td.n{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+td.rows{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.obsrow{display:grid;grid-template-columns:1fr 90px 90px;gap:8px;align-items:end;margin-bottom:8px}
+.obsrow b{font-size:14px;font-weight:500;align-self:center}
+svg text{font-family:"Noto Sans TC","PingFang TC",sans-serif}
+.drag{cursor:grab}.drag:active{cursor:grabbing}
+</style>
+</head>
+<body>
+<header>
+<h1>會堂排椅子</h1>
+<p>五樓會堂・比例依原平面圖 1/150 換算・拖拉虛線走道和灰色高台可以調整</p>
+</header>
+<main>
+<section id="stagewrap">
+<div id="status"><span id="big">計算中…</span><span id="sub"></span></div>
+<svg id="plan" aria-label="會堂座位平面圖"></svg>
+</section>
+<aside>
+<div>
+<h2>方案與分享</h2>
+<label id="presetWrap" style="display:none">固定方案<select id="preset"><option value="">選一個方案…</option></select></label>
+<div class="btns" style="margin-top:10px"><button id="share">複製分享連結</button></div>
+<textarea id="shareOut" readonly rows="3" style="display:none;width:100%;margin-top:8px;font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+<p class="hint">分享連結裡包含目前所有設定，傳給別人點開就是同樣的排法。要存成固定方案或預設，把連結貼給 Claude。</p>
+</div>
+<div>
+<h2>條件</h2>
+<div class="grid">
+<label>總張數<input type="number" id="target" min="1" step="1"></label>
+<label>分幾區<input type="number" id="n" min="1" max="9" step="1"></label>
+<label>走道寬（cm）<input type="number" id="aisle" min="0" step="5"></label>
+<label>距舞台（cm）<input type="number" id="stageGap" min="0" step="5"></label>
+<label>椅寬（cm）<input type="number" id="W" min="20" step="0.5"></label>
+<label>椅深（cm）<input type="number" id="D" min="20" step="0.5"></label>
+<label>左右間距（cm）<input type="number" id="gap" min="0" step="1"></label>
+<label>排距・前後中心（cm）<input type="number" id="pitch" min="40" step="1"></label>
+<label>靠牆留空（cm）<input type="number" id="wall" min="0" step="5"></label>
+<label>高台外留空（cm）<input type="number" id="obsGap" min="0" step="5"></label>
+<label>門口淨空深（cm）<input type="number" id="doorDepth" min="0" step="10"></label>
+<label>每區每排上限<input type="number" id="maxRow" min="0" step="1"></label>
+<label class="check wide"><input type="checkbox" id="showBg">疊上原平面圖</label>
+</div>
+<p class="hint">左右間距 0＝椅子靠在一起。每排上限 0＝不限。排距是前一排椅子中心到下一排椅子中心。</p>
+<div class="btns" style="margin-top:10px">
+<button class="main" id="rebalance">重新平均分區</button>
+<button id="undo">復原</button>
+<button id="reset">全部回預設</button>
+</div>
+</div>
+<div>
+<h2>各區張數</h2>
+<table id="tbl"></table>
+<p class="note">排數從最靠舞台那排算起；每排張數依序列出。</p>
+</div>
+<div>
+<h2>高台位置</h2>
+<div id="obsList"></div>
+<p class="hint">在圖上拖到正確位置；角度可在這裡改。</p>
+</div>
+</aside>
+</main>
+<script>
+{
+const BG="bg.webp";
+const S=3.15,OX=670,OY=400;            // 1px = 3.15cm（1/150 A3 輸出）
+const P=([x,y])=>[(x-OX)*S,(y-OY)*S];
+const IMGW=760*S,IMGH=750*S;
+const HALL=[[693,612],[790,612],[888,527],[888,445],[1165,445],[1225,455],[1275,485],[1310,520],[1330,560],[1343,600],[1347,640],[1368,640],[1370,800],[1372,955],[1395,1030],[1340,1100],[1300,1105],[850,1118],[835,1098],[800,1080],[770,1055],[745,1025],[728,990],[712,958],[693,935]].map(P);
+const C=P([1389,1142.5]),R0=348.7*S;   // 舞台弧線圓心與半徑
+const STAGE=(()=>{const a=[];for(let d=182;d<=270;d+=2){const t=d*Math.PI/180;a.push([C[0]+R0*Math.cos(t),C[1]+R0*Math.sin(t)])}a.push(P([1440,780]),P([1440,1170]),P([1010,1170]));return a})();
+const DOORS=[{name:'正門',c:P([926,445]),u:[1,0],nrm:[0,1]},{name:'側門',c:P([693,645]),u:[0,1],nrm:[1,0]}];
+const DEF={target:300,n:5,aisle:75,stageGap:206,W:50,D:51.5,gap:0,pitch:90,wall:75,obsGap:50,doorDepth:120,maxRow:0,showBg:false,
+ obs:[{name:'高台 A',x:P([905,635])[0],y:P([905,635])[1],w:200,h:100,a:-40},{name:'高台 B',x:P([1145,547])[0],y:P([1145,547])[1],w:270,h:90,a:-3}],cuts:null};
+const KEY='chairPlanner.5F.v1';
+let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+st=Object.assign(structuredClone(DEF),st||{});
+const hist=[];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const push=()=>{hist.push(JSON.stringify(st));if(hist.length>50)hist.shift()};
+
+/* ---------- 幾何 ---------- */
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+const rect=(cx,cy,w,h,deg)=>{const t=deg*Math.PI/180,c=Math.cos(t),s=Math.sin(t);return[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c])};
+const inPoly=(p,poly)=>{let r=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[a,b]=[poly[i],poly[j]];if((a[1]>p[1])!=(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])r=!r}return r};
+const segD=(p,a,b)=>{const ab=sub(b,a),ap=sub(p,a);const L=ab[0]**2+ab[1]**2;let t=L?(ap[0]*ab[0]+ap[1]*ab[1])/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*ab[0],p[1]-a[1]-t*ab[1])};
+const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+const segX=(a,b,c,d)=>cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0;
+const edges=poly=>poly.map((p,i)=>[p,poly[(i+1)%poly.length]]);
+function polyDist(A,B){ // 兩多邊形最近距離；重疊為 0
+ const eA=edges(A),eB=edges(B);
+ if(A.some(p=>inPoly(p,B))||B.some(p=>inPoly(p,A)))return 0;
+ for(const[a,b]of eA)for(const[c,d]of eB)if(segX(a,b,c,d))return 0;
+ let m=Infinity;for(const p of A)for(const[c,d]of eB)m=Math.min(m,segD(p,c,d));for(const p of B)for(const[a,b]of eA)m=Math.min(m,segD(p,a,b));return m}
+function wallDist(ch){ // 椅子到會堂邊界距離（須在會堂內）
+ if(!ch.every(p=>inPoly(p,HALL)))return -1;
+ if(HALL.some(p=>inPoly(p,ch)))return 0;
+ let m=Infinity;for(const p of ch)for(const[c,d]of edges(HALL))m=Math.min(m,segD(p,c,d));for(const p of HALL)for(const[a,b]of edges(ch))m=Math.min(m,segD(p,a,b));return m}
+const ang=p=>{let a=Math.atan2(p[1]-C[1],p[0]-C[0]);if(a<0)a+=2*Math.PI;return a};
+const polar=(r,a)=>[C[0]+r*Math.cos(a),C[1]+r*Math.sin(a)];
+const A0=Math.min(...HALL.map(ang))-.02,A1=Math.max(...HALL.map(ang))+.02;
+
+function zones(){
+ const obs=st.obs.map(o=>rect(o.x,o.y,o.w,o.h,o.a));
+ const doors=DOORS.map(d=>{const w=200,h=st.doorDepth;const c=[d.c[0]+d.nrm[0]*h/2,d.c[1]+d.nrm[1]*h/2];const a=Math.atan2(d.u[1],d.u[0])*180/Math.PI;return rect(c[0],c[1],w,h,a)});
+ return{obs,doors}}
+function chairOK(ch,z){
+ if(wallDist(ch)<st.wall-0.01)return false;
+ if(polyDist(ch,STAGE)<st.stageGap-0.5)return false;
+ for(const o of z.obs)if(polyDist(ch,o)<st.obsGap-0.01)return false;
+ for(const d of z.doors)if(polyDist(ch,d)<=0)return false;
+ return true}
+const rowR=k=>R0+st.stageGap+st.D/2+k*st.pitch;
+
+/* 依前幾排可用弧長平均切分走道角度 */
+function autoCuts(){
+ const z=zones(),N=360,w=new Array(N).fill(0);let cap=0,K=0;
+ for(let k=0;k<40&&cap<st.target*1.05;k++){const r=rowR(k);if(r>4200)break;K=k;
+  for(let i=0;i<N;i++){const a=A0+(A1-A0)*(i+.5)/N;const ch=rect(...polar(r,a),st.D,st.W,a*180/Math.PI);
+   if(chairOK(ch,z)){w[i]+=r;cap+=r*(A1-A0)/N/(st.W+st.gap)}}}
+ const tot=w.reduce((a,b)=>a+b,0);const cuts=[];let acc=0,j=1;
+ for(let i=0;i<N&&j<st.n;i++){acc+=w[i];while(j<st.n&&acc>=tot*j/st.n){cuts.push(A0+(A1-A0)*(i+1)/N);j++}}
+ while(cuts.length<st.n-1)cuts.push(A1);
+ st.cuts=cuts}
+
+/* ---------- 排列 ---------- */
+function layout(){
+ const z=zones(),n=st.n,cuts=st.cuts,secs=[];
+ const W=st.W,D=st.D,g=st.gap;
+ const mid=(n-1)/2;
+ for(let s=0;s<n;s++)secs.push({rows:[]});
+ const rows=[];let cap=0;
+ for(let k=0;k<45;k++){
+  const r=rowR(k);if(r>4200)break;const rf=r-D/2;
+  const step=2*Math.asin(Math.min(1,(W+g)/2/rf));
+  const off=Math.asin(Math.min(1,(st.aisle/2+W/2)/rf));
+  const row=[];
+  for(let s=0;s<n;s++){
+   const lo=s==0?A0:cuts[s-1]+off, hi=s==n-1?A1:cuts[s]-off;
+   if(hi<lo){secs[s].rows[k]=[];continue}
+   const cnt=Math.floor((hi-lo)/step+1e-9)+1;let list=[];
+   if(s<mid)for(let i=0;i<cnt;i++)list.push(hi-i*step);        // 靠中間走道對齊
+   else if(s>mid)for(let i=0;i<cnt;i++)list.push(lo+i*step);
+   else{const span=(cnt-1)*step,a0=(lo+hi)/2-span/2;const tmp=[];for(let i=0;i<cnt;i++)tmp.push(a0+i*step);
+    const c=(cnt-1)/2;list=tmp.map((a,i)=>[a,Math.abs(i-c)]).sort((x,y)=>x[1]-y[1]).map(x=>x[0])}
+   const ok=[];
+   for(const a of list){if(st.maxRow&&ok.length>=st.maxRow)break;const ch=rect(...polar(r,a),D,W,a*180/Math.PI);if(chairOK(ch,z))ok.push({a,r,s,k,poly:ch})}
+   secs[s].rows[k]=ok;row.push(...ok)}
+  rows.push(row);cap+=row.length}
+ // 由前往後填到目標張數；最後一排從中間往兩側取
+ let left=st.target;const used=[];const C0=(A0+A1)/2;
+ for(const row of rows){if(left<=0)break;
+  let r=row;if(row.length>left){const all=row.map(c=>c.a),m=(Math.min(...all)+Math.max(...all))/2;r=[...row].sort((x,y)=>Math.abs(x.a-m)-Math.abs(y.a-m)).slice(0,left)}
+  r.forEach(c=>c.on=true);used.push(...r);left-=r.length}
+ return{secs,rows,cap,used,z}}
+
+/* ---------- 畫圖 ---------- */
+const svg=document.getElementById('plan');
+const NS='http://www.w3.org/2000/svg';
+const xs=HALL.map(p=>p[0]),ys=HALL.map(p=>p[1]);
+const VB=[Math.min(...xs)-60,Math.min(...ys)-60,Math.max(...xs)-Math.min(...xs)+120,Math.max(...ys)-Math.min(...ys)+120];
+svg.setAttribute('viewBox',VB.join(' '));
+const pts=a=>a.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
+const LET='ABCDEFGHI';
+let L=null;
+function draw(){
+ L=layout();const{secs,used,cap,z}=L;
+ let h='';
+ if(st.showBg)h+=`<image href="${BG}" x="0" y="0" width="${IMGW}" height="${IMGH}" opacity=".45"/>`;
+ h+=`<polygon points="${pts(HALL)}" fill="${st.showBg?'none':'var(--paper)'}" stroke="var(--wall)" stroke-width="12" stroke-linejoin="round"/>`;
+ h+=`<clipPath id="hc"><polygon points="${pts(HALL)}"/></clipPath>`;
+ h+=`<g clip-path="url(#hc)"><polygon points="${pts(STAGE)}" fill="var(--stage)" stroke="var(--stageink)" stroke-width="6"/></g>`;
+ const sp=polar(R0*.55,(A0+A1)/2+.05);
+ h+=`<text x="${sp[0]}" y="${sp[1]}" font-size="90" font-weight="700" fill="var(--stageink)" text-anchor="middle">舞台</text>`;
+ // 距舞台線
+ const g1=[];for(let d=182;d<=270;d+=2){const t=d*Math.PI/180;g1.push(polar(R0+st.stageGap,t))}
+ h+=`<g clip-path="url(#hc)"><polyline points="${pts(g1)}" fill="none" stroke="var(--stageink)" stroke-width="3" stroke-dasharray="14 12"/></g>`;
+ // 門口淨空
+ z.doors.forEach((d,i)=>{h+=`<polygon points="${pts(d)}" fill="var(--door)" fill-opacity=".12" stroke="var(--door)" stroke-width="3" stroke-dasharray="10 8"/>`;
+  const c=d.reduce((a,p)=>[a[0]+p[0]/4,a[1]+p[1]/4],[0,0]);h+=`<text x="${c[0]}" y="${c[1]+16}" font-size="46" fill="var(--door)" text-anchor="middle">${DOORS[i].name}</text>`});
+ // 走道線（可拖）
+ const rMax=Math.max(rowR(0)+200,...used.map(c=>c.r))+st.pitch*0.9;
+ st.cuts.forEach((a,i)=>{const p0=polar(rowR(0)-st.D,a),p1=polar(rMax,a);
+  h+=`<g class="drag" data-cut="${i}"><line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="transparent" stroke-width="${Math.max(st.aisle,70)}"/>
+  <line x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}" stroke="var(--mute)" stroke-width="3" stroke-dasharray="16 12"/>
+  <circle cx="${p1[0]}" cy="${p1[1]}" r="34" fill="var(--paper)" stroke="var(--ink)" stroke-width="5"/><path d="M${p1[0]-14} ${p1[1]}h28M${p1[0]} ${p1[1]-14}v28" stroke="var(--ink)" stroke-width="5"/></g>`});
+ // 高台
+ st.obs.forEach((o,i)=>{const r=rect(o.x,o.y,o.w,o.h,o.a);
+  h+=`<g class="drag" data-obs="${i}"><polygon points="${pts(r)}" fill="var(--obs)" stroke="var(--ink)" stroke-width="4"/><text x="${o.x}" y="${o.y+16}" font-size="44" fill="var(--paper)" text-anchor="middle" transform="rotate(${o.a} ${o.x} ${o.y})">${o.name}</text></g>`});
+ // 椅子
+ for(const c of used){const p=c.poly;const back=[p[2],p[1]];
+  h+=`<polygon points="${pts(p)}" fill="var(--chair)" stroke="var(--chairb)" stroke-width="2"/><line x1="${back[0][0]}" y1="${back[0][1]}" x2="${back[1][0]}" y2="${back[1][1]}" stroke="var(--chairb)" stroke-width="7"/>`}
+ // 區名
+ secs.forEach((s,i)=>{const on=s.rows.flat().filter(c=>c.on);if(!on.length)return;
+  const a=on.reduce((x,c)=>x+c.a,0)/on.length,r=Math.max(...on.map(c=>c.r))+st.pitch*1.1;const p=polar(r,a);
+  h+=`<text x="${p[0]}" y="${p[1]+22}" font-size="64" font-weight="900" fill="var(--ink)" text-anchor="middle">${LET[i]}<tspan font-size="44" font-weight="500" fill="var(--mute)"> ${on.length}</tspan></text>`});
+ // 比例尺 5m
+ const bx=VB[0]+80,by=VB[1]+VB[3]-40;
+ h+=`<g><line x1="${bx}" y1="${by}" x2="${bx+500}" y2="${by}" stroke="var(--ink)" stroke-width="6"/><line x1="${bx}" y1="${by-18}" x2="${bx}" y2="${by+4}" stroke="var(--ink)" stroke-width="6"/><line x1="${bx+500}" y1="${by-18}" x2="${bx+500}" y2="${by+4}" stroke="var(--ink)" stroke-width="6"/><text x="${bx+250}" y="${by-16}" font-size="40" text-anchor="middle" fill="var(--ink)">5 m</text></g>`;
+ svg.innerHTML=h;
+ // 狀態
+ const big=document.getElementById('big'),subEl=document.getElementById('sub');
+ const nRows=new Set(used.map(c=>c.k)).size;
+ if(used.length>=st.target){big.textContent=`${st.target} 張排得下`;big.className='good';subEl.textContent=`用了前 ${nRows} 排・照這些條件最多可放 ${cap} 張`}
+ else{big.textContent=`排不下：還差 ${st.target-used.length} 張`;big.className='bad';subEl.textContent=`照這些條件最多只能放 ${cap} 張`}
+ // 表格
+ let t='<tr><th>區</th><th class="n">排</th><th class="n">張</th><th>每排張數（前→後）</th></tr>';
+ secs.forEach((s,i)=>{const rs=s.rows.map(r=>(r||[]).filter(c=>c.on).length);while(rs.length&&!rs[rs.length-1])rs.pop();const tot=rs.reduce((a,b)=>a+b,0);
+  t+=`<tr><td><b>${LET[i]}</b></td><td class="n">${rs.filter(x=>x).length}</td><td class="n">${tot}</td><td class="rows">${rs.join('・')||'—'}</td></tr>`});
+ t+=`<tr><td><b>合計</b></td><td class="n">${nRows}</td><td class="n"><b>${used.length}</b></td><td></td></tr>`;
+ document.getElementById('tbl').innerHTML=t;
+ save()}
+
+/* ---------- 表單 ---------- */
+const F=['target','n','aisle','stageGap','W','D','gap','pitch','wall','obsGap','doorDepth','maxRow'];
+function fillForm(){F.forEach(k=>document.getElementById(k).value=st[k]);document.getElementById('showBg').checked=st.showBg;
+ document.getElementById('obsList').innerHTML=st.obs.map((o,i)=>`<div class="obsrow"><b>${o.name}<br><span style="color:var(--mute);font-size:13px">${o.w}×${o.h} cm</span></b><label>角度°<input type="number" id="oa${i}" step="1" value="${o.a}"></label><label>寬 cm<input type="number" id="ow${i}" step="5" value="${o.w}"></label></div>`).join('');
+ st.obs.forEach((o,i)=>{document.getElementById('oa'+i).onchange=e=>{push();o.a=+e.target.value||0;draw()};document.getElementById('ow'+i).onchange=e=>{push();o.w=+e.target.value||o.w;fillForm();draw()}})}
+F.forEach(k=>document.getElementById(k).addEventListener('change',e=>{const v=+e.target.value;if(!isFinite(v))return;push();
+ if(k=='n'){st.n=Math.max(1,Math.min(9,Math.round(v)));st[k]=st.n;autoCuts()}else st[k]=Math.max(0,v);
+ if(['stageGap','pitch','D','W','gap','target'].includes(k)&&k!='n'){} draw()}));
+/* ---------- 設定格式（分享連結、固定方案、以後雲端存檔共用）---------- */
+const CK=['target','n','aisle','stageGap','W','D','gap','pitch','wall','obsGap','doorDepth','maxRow'];
+const toCfg=()=>{const c={v:1};CK.forEach(k=>c[k]=st[k]);c.obs=st.obs.map(o=>({name:o.name,x:Math.round(o.x),y:Math.round(o.y),w:o.w,h:o.h,a:o.a}));c.cuts=st.cuts.map(a=>+a.toFixed(4));return c};
+function fromCfg(c){if(!c||c.v!==1)return false;const s=structuredClone(DEF);CK.forEach(k=>{if(typeof c[k]=='number'&&isFinite(c[k]))s[k]=c[k]});
+ if(Array.isArray(c.obs))s.obs=c.obs.map((o,i)=>{const d=DEF.obs[i]||{name:'高台',w:200,h:100,a:0};return{name:String(o.name||d.name),x:+o.x||d.x,y:+o.y||d.y,w:+o.w||d.w,h:+o.h||d.h,a:+o.a||0}});
+ s.showBg=st.showBg;s.cuts=Array.isArray(c.cuts)&&c.cuts.length==s.n-1&&c.cuts.every(x=>typeof x=='number')?c.cuts:null;st=s;if(!st.cuts)autoCuts();return true}
+const enc=c=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(c)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0))));
+document.getElementById('share').onclick=async e=>{
+ const url=location.origin+location.pathname+'#s='+enc(toCfg());
+ const ta=document.getElementById('shareOut');ta.style.display='block';ta.value=url;ta.select();
+ try{await navigator.clipboard.writeText(url);e.target.textContent='已複製連結'}catch(err){e.target.textContent='請手動複製下面連結'}
+ setTimeout(()=>e.target.textContent='複製分享連結',3000)};
+let presets=[];
+fetch('presets.json').then(r=>r.ok?r.json():[]).then(list=>{if(!Array.isArray(list)||!list.length)return;presets=list;
+ const sel=document.getElementById('preset');list.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=String(p.name);sel.appendChild(o)});
+ document.getElementById('presetWrap').style.display='flex';
+ sel.onchange=()=>{const p=presets[+sel.value];if(!p)return;push();if(fromCfg(p.cfg)){fillForm();draw()}}}).catch(()=>{});
+const clearHash=()=>{if(location.hash.startsWith('#s='))history.replaceState(null,'',location.pathname+location.search)};
+document.querySelector('aside').addEventListener('change',e=>{if(e.target.id!='preset'&&e.target.id!='showBg')clearHash()});
+document.getElementById('showBg').onchange=e=>{st.showBg=e.target.checked;draw()};
+document.getElementById('rebalance').onclick=()=>{push();autoCuts();draw()};
+document.getElementById('reset').onclick=()=>{push();st=structuredClone(DEF);autoCuts();fillForm();draw()};
+document.getElementById('undo').onclick=()=>{if(!hist.length)return;st=JSON.parse(hist.pop());fillForm();draw()};
+
+/* ---------- 拖拉 ---------- */
+const toSvg=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return[q.x,q.y]};
+let drag=null,raf=0;
+svg.addEventListener('pointerdown',e=>{const g=e.target.closest('.drag');if(!g)return;e.preventDefault();push();svg.setPointerCapture(e.pointerId);
+ const p=toSvg(e);if(g.dataset.cut!=null)drag={cut:+g.dataset.cut};else{const o=st.obs[+g.dataset.obs];drag={obs:o,dx:o.x-p[0],dy:o.y-p[1]}}});
+svg.addEventListener('pointermove',e=>{if(!drag)return;const p=toSvg(e);
+ if(drag.cut!=null){const i=drag.cut,a=ang(p),lo=i?st.cuts[i-1]+.01:A0,hi=i<st.cuts.length-1?st.cuts[i+1]-.01:A1;st.cuts[i]=Math.max(lo,Math.min(hi,a))}
+ else{drag.obs.x=p[0]+drag.dx;drag.obs.y=p[1]+drag.dy}
+ if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})});
+const end=()=>{if(drag){drag=null;draw()}};
+svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+
+if(!st.cuts||st.cuts.length!=st.n-1)autoCuts();
+if(location.hash.startsWith('#s=')){try{fromCfg(dec(location.hash.slice(3)))}catch(e){}}
+fillForm();draw();
+}
+</script>
+</body>
+</html>
