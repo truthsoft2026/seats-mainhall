@@ -16,7 +16,7 @@
 分享連結 `#s=` 後面是下面這個 JSON 的 base64url，`presets.json` 的 `cfg` 也是同一格式：
 
 ```json
-{"v":1,"target":300,"n":5,"aisle":75,"stageGap":206,"W":50,"D":51.5,"gap":0,"pitch":90,
+{"v":1,"target":300,"n":5,"aisle":100,"stageGap":206,"W":50,"D":51.5,"gap":0,"pitch":90,
  "wall":75,"obsGap":50,"doorDepth":120,"maxRow":0,
  "obs":[{"name":"高台 A","x":740,"y":740,"w":200,"h":100,"a":-40}],
  "cuts":[3.5,3.8,4.1,4.4]}
