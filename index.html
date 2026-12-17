@@ -44,6 +44,7 @@ td.n{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 td.rows{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .note{font-size:13px;color:var(--mute);margin:6px 0 0}
 .hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+#cnts{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px 10px;align-items:center}#cnts b{font-size:17px}#cnts .hd{font-size:13px;color:var(--mute)}
 .obsrow{display:grid;grid-template-columns:1fr 90px 90px;gap:8px;align-items:end;margin-bottom:8px}
 .obsrow b{font-size:14px;font-weight:500;align-self:center}
 svg text{font-family:"Noto Sans TC","PingFang TC",sans-serif}
@@ -71,7 +72,6 @@ svg text{font-family:"Noto Sans TC","PingFang TC",sans-serif}
 <div>
 <h2>條件</h2>
 <div class="grid">
-<label>總張數<input type="number" id="target" min="1" step="1"></label>
 <label>分幾區<input type="number" id="n" min="1" max="9" step="1"></label>
 <label>走道寬（cm）<input type="number" id="aisle" min="0" step="5"></label>
 <label>距舞台（cm）<input type="number" id="stageGap" min="0" step="5"></label>
@@ -82,13 +82,12 @@ svg text{font-family:"Noto Sans TC","PingFang TC",sans-serif}
 <label>靠牆留空（cm）<input type="number" id="wall" min="0" step="5"></label>
 <label>高台外留空（cm）<input type="number" id="obsGap" min="0" step="5"></label>
 <label>門口淨空深（cm）<input type="number" id="doorDepth" min="0" step="10"></label>
-<label>每區每排上限<input type="number" id="maxRow" min="0" step="1"></label>
 <label class="check wide"><input type="checkbox" id="showBg">疊上原平面圖</label>
 </div>
-<h2 style="margin-top:16px">各區每排張數</h2>
-<div id="cnts" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(64px,1fr))"></div>
-<p class="hint">中間各區每排都照這個張數，從第一排排到最後一排。靠牆的兩區從走道邊排到牆邊，張數不固定。空白＝照第一排長度自動平均（灰字）。</p>
-<p class="hint">左右間距 0＝椅子靠在一起。每排上限 0＝不限。排距是前一排椅子中心到下一排椅子中心。</p>
+<h2 style="margin-top:16px">各區設定</h2>
+<div id="cnts"></div>
+<p class="hint">每一區每排都是同樣張數，從第一排開始排；走道寬度固定。碰到牆、舞台、高台或門口淨空的椅子不排，張數會自動扣掉。</p>
+<p class="hint">左右間距 0＝椅子靠在一起。排距是前一排椅子中心到下一排椅子中心。</p>
 <div class="btns" style="margin-top:10px">
 <button id="undo">復原</button>
 <button id="reset">全部回預設</button>
@@ -116,9 +115,9 @@ const HALL=[[693,612],[790,612],[888,527],[888,445],[1165,445],[1225,455],[1275,
 const C=P([1389,1142.5]),R0=348.7*S;   // 舞台弧線圓心與半徑
 const STAGE=(()=>{const a=[];for(let d=182;d<=270;d+=2){const t=d*Math.PI/180;a.push([C[0]+R0*Math.cos(t),C[1]+R0*Math.sin(t)])}a.push(P([1440,780]),P([1440,1170]),P([1010,1170]));return a})();
 const DOORS=[{name:'正門',c:P([926,445]),u:[1,0],nrm:[0,1]},{name:'側門',c:P([693,645]),u:[0,1],nrm:[1,0]}];
-const DEF={target:300,n:5,aisle:100,stageGap:206,W:50,D:51.5,gap:0,pitch:90,wall:75,obsGap:50,doorDepth:120,maxRow:0,counts:[null,7,7,7,null],showBg:false,
- obs:[{name:'高台 A',x:754,y:742,w:200,h:100,a:-40},{name:'高台 B',x:1376,y:436,w:270,h:90,a:-20}],axis:null};
-const KEY='chairPlanner.5F.v5';
+const DEF={n:5,aisle:100,stageGap:206,W:50,D:51.5,gap:0,pitch:90,wall:75,obsGap:50,doorDepth:120,counts:[4,7,7,7,4],rows:[7,10,10,10,7],showBg:false,
+ obs:[{name:'高台 A',x:824,y:870,w:200,h:100,a:-40},{name:'高台 B',x:1196,y:599,w:270,h:90,a:-20}],axis:null};
+const KEY='chairPlanner.5F.v6';
 let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 st=Object.assign(structuredClone(DEF),st||{});
 const hist=[];
@@ -169,51 +168,42 @@ function rowSpan(r,z,around){ // 第一排可放椅子的連續角度範圍
 function autoAxis(){const b=rowSpan(rowR(0),zones());st.axis=b?(b[0]+b[1])/2:(A0+A1)/2}
 
 /* ---------- 排列 ----------
- 規則：1. 第一排各區的張數一路維持到最後一排
-       2. 走道寬度固定（走道是平行的直線，不會越往後越寬）
-       3. 靠牆的兩區從走道邊對齊排起，一直排到牆邊，張數不受規則 1 限制 */
+ 規則：1. 每區每排張數、排數自己設定
+       2. 走道寬度固定（走道是平行的直線）
+       3. 碰到牆、舞台、高台、門口淨空的椅子不排 */
+const DEFC=7,DEFR=10;
+const cntOf=s=>{const v=(st.counts||[])[s];return v>0?Math.round(v):DEFC};
+const rowsOf=s=>{const v=(st.rows||[])[s];return v>0?Math.round(v):DEFR};
 function layout(){
  const z=zones(),n=st.n,W=st.W,D=st.D,g=st.gap,A=st.aisle,secs=[];
- for(let s=0;s<n;s++)secs.push({rows:[]});
- // 第一排決定各區張數
- const r0=rowR(0),rf0=r0-D/2,sp=rowSpan(r0,z,st.axis);
- const span=sp?(sp[1]-sp[0])*rf0+W:0;
- const T=Math.max(n,Math.floor((span-(n-1)*A+g)/(W+g)));
- const N=new Array(n).fill(Math.floor(T/n));let rem=T-N[0]*n;
- const order=[...Array(n).keys()].sort((a,b)=>Math.abs(a-(n-1)/2)-Math.abs(b-(n-1)/2));
- for(let i=0;rem>0;i=(i+1)%n,rem--)N[order[i]]++;
- const autoN=[...N];for(let s=0;s<n;s++){const v=(st.counts||[])[s];if(v>0)N[s]=Math.round(v)}
- const odd=n%2==1,mid=(n-1)/2;
- const rows=[],aisles=[...Array(Math.max(0,n-1))].map(()=>[]);let cap=0;
- for(let k=0;k<45;k++){
-  const r=rowR(k);if(r>4200)break;const rf=r-D/2;
+ for(let s=0;s<n;s++)secs.push({rows:[],want:0});
+ const N=[...Array(n).keys()].map(cntOf),RN=[...Array(n).keys()].map(rowsOf);
+ const odd=n%2==1,mid=(n-1)/2,maxK=Math.max(...RN);
+ const rows=[],aisles=[...Array(Math.max(0,n-1))].map(()=>[]);
+ for(let k=0;k<maxK;k++){
+  const r=rowR(k),rf=r-D/2;
   const step=2*Math.asin(Math.min(1,(W+g)/2/rf));
   const RR=Math.hypot(rf,W/2),ph=Math.atan2(W/2,rf);
   const row=[];
-  const put=(s,angles)=>{const ok=[];for(const a of angles){if(st.maxRow&&ok.length>=st.maxRow)break;const ch=chairAt(r,a);if(chairOK(ch,z))ok.push({a,r,s,k,poly:ch})}secs[s].rows[k]=ok;row.push(...ok)};
+  const put=(s,angles)=>{if(k>=RN[s]){secs[s].rows[k]=null;return}secs[s].want+=angles.length;const ok=[];for(const a of angles){if(a<A0||a>A1)continue;const ch=chairAt(r,a);if(chairOK(ch,z))ok.push({a,r,s,k,poly:ch,on:true})}secs[s].rows[k]=ok;row.push(...ok)};
   const edgeOf=(a,sg)=>Math.max(...chairAt(r,a).map(p=>sg*lat(p)));
-  let ep=-A/2,em=-A/2; // 兩側目前的外緣（側向距離）
+  let ep=-A/2,em=-A/2;
   if(odd){const m=Math.floor(mid),c=N[m],as=[];for(let i=0;i<c;i++)as.push(st.axis+(i-(c-1)/2)*step);
-   const ord=as.map((a,i)=>[a,Math.abs(i-(c-1)/2)]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);put(m,ord);
-   ep=edgeOf(as[c-1],1);em=edgeOf(as[0],-1)}
+   put(m,as);ep=edgeOf(as[c-1],1);em=edgeOf(as[0],-1)}
   for(const sg of[1,-1]){
    let e=sg>0?ep:em;
    const list=sg>0?[...Array(n).keys()].filter(s=>s>mid):[...Array(n).keys()].filter(s=>s<mid).reverse();
    for(const s of list){
-    const d=e+A;const ai=sg>0?s-1:s;
-    if(ai>=0&&ai<n-1){const m=e+A/2;if(Math.abs(m)<r)aisles[ai].push(polar(r,st.axis+sg*Math.asin(m/r)))}
-    if(d>=RR){secs[s].rows[k]=[];continue}
+    const d=e+A,ai=sg>0?s-1:s;
+    const live=k<Math.max(RN[s],sg>0?RN[s-1]:RN[s+1]);
+    if(ai>=0&&ai<n-1&&live&&Math.abs(e+A/2)<r)aisles[ai].push(polar(r,st.axis+sg*Math.asin((e+A/2)/r)));
+    if(d>=RR){put(s,[]);e=d;continue}
     const del=Math.asin(d/RR)+ph,as=[];
-    const outer=s==0||s==n-1;
-    for(let i=0;;i++){const a=st.axis+sg*(del+i*step);if(a<A0||a>A1)break;if(!outer&&i>=N[s])break;as.push(a)}
-    put(s,as);if(as.length)e=edgeOf(as[as.length-1],sg);else e=d}}
-  rows.push(row);cap+=row.length}
- // 由前往後填到目標張數；最後一排從中間往兩側取
- let left=st.target;const used=[];
- for(const row of rows){if(left<=0)break;
-  let rr=row;if(row.length>left)rr=[...row].sort((x,y)=>Math.abs(x.a-st.axis)-Math.abs(y.a-st.axis)).slice(0,left);
-  rr.forEach(c=>c.on=true);used.push(...rr);left-=rr.length}
- return{secs,rows,cap,used,z,N,autoN,aisles}}
+    for(let i=0;i<N[s];i++)as.push(st.axis+sg*(del+i*step));
+    put(s,as);e=edgeOf(as[as.length-1],sg)}}
+  rows.push(row)}
+ const used=rows.flat();const want=secs.reduce((a,s)=>a+s.want,0);
+ return{secs,rows,used,want,z,N,RN,aisles}}
 
 /* ---------- 畫圖 ---------- */
 const svg=document.getElementById('plan');
@@ -225,7 +215,7 @@ const pts=a=>a.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
 const LET='ABCDEFGHI';
 let L=null;
 function draw(){
- autoAxis();L=layout();const{secs,used,cap,z}=L;
+ autoAxis();L=layout();const{secs,used,z}=L;
  let h='';
  if(st.showBg)h+=`<image href="${BG}" x="0" y="0" width="${IMGW}" height="${IMGH}" opacity=".45"/>`;
  h+=`<polygon points="${pts(HALL)}" fill="${st.showBg?'none':'var(--paper)'}" stroke="var(--wall)" stroke-width="12" stroke-linejoin="round"/>`;
@@ -240,8 +230,7 @@ function draw(){
  z.doors.forEach((d,i)=>{h+=`<polygon points="${pts(d)}" fill="var(--door)" fill-opacity=".12" stroke="var(--door)" stroke-width="3" stroke-dasharray="10 8"/>`;
   const c=d.reduce((a,p)=>[a[0]+p[0]/4,a[1]+p[1]/4],[0,0]);h+=`<text x="${c[0]}" y="${c[1]+16}" font-size="46" fill="var(--door)" text-anchor="middle">${DOORS[i].name}</text>`});
  // 走道（照每排實際位置畫）
- const lastK=Math.max(0,...used.map(c=>c.k));
- L.aisles.forEach(a=>{const p=a.slice(0,lastK+1);if(p.length>1)h+=`<polyline points="${pts(p)}" fill="none" stroke="var(--mute)" stroke-width="3" stroke-dasharray="16 12"/>`});
+ L.aisles.forEach(p=>{if(p.length>1)h+=`<polyline points="${pts(p)}" fill="none" stroke="var(--mute)" stroke-width="3" stroke-dasharray="16 12"/>`});
  // 高台
  st.obs.forEach((o,i)=>{const r=rect(o.x,o.y,o.w,o.h,o.a);
   h+=`<g class="drag" data-obs="${i}"><polygon points="${pts(r)}" fill="var(--obs)" stroke="var(--ink)" stroke-width="4"/><text x="${o.x}" y="${o.y+16}" font-size="44" fill="var(--paper)" text-anchor="middle" transform="rotate(${o.a} ${o.x} ${o.y})">${o.name}</text></g>`});
@@ -249,7 +238,7 @@ function draw(){
  for(const c of used){const p=c.poly;const back=[p[2],p[1]];
   h+=`<polygon points="${pts(p)}" fill="var(--chair)" stroke="var(--chairb)" stroke-width="2"/><line x1="${back[0][0]}" y1="${back[0][1]}" x2="${back[1][0]}" y2="${back[1][1]}" stroke="var(--chairb)" stroke-width="7"/>`}
  // 區名
- secs.forEach((s,i)=>{const on=s.rows.flat().filter(c=>c.on);if(!on.length)return;
+ secs.forEach((s,i)=>{const on=s.rows.filter(Boolean).flat();if(!on.length)return;
   const a=on.reduce((x,c)=>x+c.a,0)/on.length,r=Math.max(...on.map(c=>c.r))+st.pitch*1.1;const p=polar(r,a);
   h+=`<text x="${p[0]}" y="${p[1]+22}" font-size="64" font-weight="900" fill="var(--ink)" text-anchor="middle">${LET[i]}<tspan font-size="44" font-weight="500" fill="var(--mute)"> ${on.length}</tspan></text>`});
  // 比例尺 5m
@@ -258,37 +247,39 @@ function draw(){
  svg.innerHTML=h;
  // 狀態
  const big=document.getElementById('big'),subEl=document.getElementById('sub');
- const nRows=new Set(used.map(c=>c.k)).size;
- if(used.length>=st.target){big.textContent=`${st.target} 張排得下`;big.className='good';subEl.textContent=`用了前 ${nRows} 排・最多可放 ${cap} 張${st.n>2?`・中間各區每排 ${L.N.slice(1,-1).join('・')} 張`:''}`}
- else{big.textContent=`排不下：還差 ${st.target-used.length} 張`;big.className='bad';subEl.textContent=`照這些條件最多只能放 ${cap} 張`}
+ const nRows=Math.max(...L.RN);
+ const miss=L.want-used.length;
+ big.textContent=`共 ${used.length} 張`;big.className='good';
+ subEl.textContent=miss>0?`照設定應有 ${L.want} 張，碰到牆或障礙物少排 ${miss} 張`:`照設定全部排得下`;
  // 表格
  let t='<tr><th>區</th><th class="n">排</th><th class="n">張</th><th>每排張數（前→後）</th></tr>';
- secs.forEach((s,i)=>{const rs=s.rows.map(r=>(r||[]).filter(c=>c.on).length);while(rs.length&&!rs[rs.length-1])rs.pop();const tot=rs.reduce((a,b)=>a+b,0);
-  t+=`<tr><td><b>${LET[i]}</b></td><td class="n">${rs.filter(x=>x).length}</td><td class="n">${tot}</td><td class="rows">${rs.join('・')||'—'}</td></tr>`});
+ secs.forEach((s,i)=>{const rs=s.rows.filter(r=>r).map(r=>r.length);const tot=rs.reduce((a,b)=>a+b,0);
+  t+=`<tr><td><b>${LET[i]}</b></td><td class="n">${rs.length}</td><td class="n">${tot}</td><td class="rows">${rs.join('・')||'—'}</td></tr>`});
  t+=`<tr><td><b>合計</b></td><td class="n">${nRows}</td><td class="n"><b>${used.length}</b></td><td></td></tr>`;
  document.getElementById('tbl').innerHTML=t;
- L.autoN.forEach((v,s)=>{const el=document.getElementById('cnt'+s);if(el)el.placeholder=v});
  save()}
 
 /* ---------- 表單 ---------- */
-const F=['target','n','aisle','stageGap','W','D','gap','pitch','wall','obsGap','doorDepth','maxRow'];
-function renderCounts(){const n=st.n,box=document.getElementById('cnts');let h='';
- for(let s=0;s<n;s++){const outer=n>1&&(s==0||s==n-1);const v=(st.counts||[])[s];
-  h+=`<label>${LET[s]} 區${outer?'<input type="text" value="排到牆" disabled style="color:var(--mute)">':`<input type="number" id="cnt${s}" min="1" step="1" value="${v>0?v:''}">`}</label>`}
+const F=['n','aisle','stageGap','W','D','gap','pitch','wall','obsGap','doorDepth'];
+function renderCounts(){const n=st.n,box=document.getElementById('cnts');
+ let h='<span class="hd">區</span><span class="hd">一排幾張</span><span class="hd">幾排</span>';
+ for(let s=0;s<n;s++)h+=`<b>${LET[s]}</b><input type="number" id="cnt${s}" min="1" step="1" value="${cntOf(s)}" aria-label="${LET[s]} 區一排幾張"><input type="number" id="rws${s}" min="1" step="1" value="${rowsOf(s)}" aria-label="${LET[s]} 區幾排">`;
  box.innerHTML=h;
- for(let s=0;s<n;s++){const el=document.getElementById('cnt'+s);if(!el)continue;el.onchange=e=>{push();const v=Math.round(+e.target.value);st.counts=st.counts||[];st.counts[s]=v>0?v:null;clearHash();draw()}}}
+ for(let s=0;s<n;s++){
+  document.getElementById('cnt'+s).onchange=e=>{push();const v=Math.round(+e.target.value);st.counts=st.counts||[];st.counts[s]=v>0?v:DEFC;e.target.value=cntOf(s);draw()};
+  document.getElementById('rws'+s).onchange=e=>{push();const v=Math.round(+e.target.value);st.rows=st.rows||[];st.rows[s]=v>0?Math.min(40,v):DEFR;e.target.value=rowsOf(s);draw()}}}
 function fillForm(){renderCounts();F.forEach(k=>document.getElementById(k).value=st[k]);document.getElementById('showBg').checked=st.showBg;
  document.getElementById('obsList').innerHTML=st.obs.map((o,i)=>`<div class="obsrow"><b>${o.name}<br><span style="color:var(--mute);font-size:13px">${o.w}×${o.h} cm</span></b><label>角度°<input type="number" id="oa${i}" step="1" value="${o.a}"></label><label>寬 cm<input type="number" id="ow${i}" step="5" value="${o.w}"></label></div>`).join('');
  st.obs.forEach((o,i)=>{document.getElementById('oa'+i).onchange=e=>{push();o.a=+e.target.value||0;draw()};document.getElementById('ow'+i).onchange=e=>{push();o.w=+e.target.value||o.w;fillForm();draw()}})}
 F.forEach(k=>document.getElementById(k).addEventListener('change',e=>{const v=+e.target.value;if(!isFinite(v))return;push();
- if(k=='n'){st.n=Math.max(1,Math.min(9,Math.round(v)));st[k]=st.n;st.counts=[];renderCounts()}else st[k]=Math.max(0,v);
- if(['stageGap','pitch','D','W','gap','target'].includes(k)&&k!='n'){} draw()}));
+ if(k=='n'){st.n=Math.max(1,Math.min(9,Math.round(v)));st[k]=st.n;st.counts=(st.counts||[]).slice(0,st.n);st.rows=(st.rows||[]).slice(0,st.n);renderCounts()}else st[k]=Math.max(0,v);
+ draw()}));
 /* ---------- 設定格式（分享連結、固定方案、以後雲端存檔共用）---------- */
-const CK=['target','n','aisle','stageGap','W','D','gap','pitch','wall','obsGap','doorDepth','maxRow'];
-const toCfg=()=>{const c={v:1};CK.forEach(k=>c[k]=st[k]);c.obs=st.obs.map(o=>({name:o.name,x:Math.round(o.x),y:Math.round(o.y),w:o.w,h:o.h,a:o.a}));c.counts=(st.counts||[]).slice(0,st.n).map(v=>v>0?v:null);return c};
+const CK=['n','aisle','stageGap','W','D','gap','pitch','wall','obsGap','doorDepth'];
+const toCfg=()=>{const c={v:1};CK.forEach(k=>c[k]=st[k]);c.obs=st.obs.map(o=>({name:o.name,x:Math.round(o.x),y:Math.round(o.y),w:o.w,h:o.h,a:o.a}));c.counts=[...Array(st.n).keys()].map(cntOf);c.rows=[...Array(st.n).keys()].map(rowsOf);return c};
 function fromCfg(c){if(!c||c.v!==1)return false;const s=structuredClone(DEF);CK.forEach(k=>{if(typeof c[k]=='number'&&isFinite(c[k]))s[k]=c[k]});
  if(Array.isArray(c.obs))s.obs=c.obs.map((o,i)=>{const d=DEF.obs[i]||{name:'高台',w:200,h:100,a:0};return{name:String(o.name||d.name),x:+o.x||d.x,y:+o.y||d.y,w:+o.w||d.w,h:+o.h||d.h,a:+o.a||0}});
- s.counts=Array.isArray(c.counts)?c.counts.map(v=>typeof v=='number'&&v>0?Math.round(v):null):[];s.showBg=st.showBg;s.axis=typeof c.axis=='number'&&isFinite(c.axis)?c.axis:null;st=s;if(st.axis==null)autoAxis();return true}
+ const arr=x=>Array.isArray(x)?x.map(v=>typeof v=='number'&&v>0?Math.round(v):null):null;s.counts=arr(c.counts)||s.counts;s.rows=arr(c.rows)||s.rows;s.showBg=st.showBg;s.axis=typeof c.axis=='number'&&isFinite(c.axis)?c.axis:null;st=s;if(st.axis==null)autoAxis();return true}
 const enc=c=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(c)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0))));
 document.getElementById('share').onclick=async e=>{
